@@ -115,6 +115,7 @@ final class LauncherSettings: ObservableObject {
     @Published var stats: Bool
     @Published var skipIntro: Bool
     @Published var coolerMode: Bool  // iOS: 30 frames per second
+    @Published var vibration: Bool  // iOS: the game's rumble on the phone
     @Published var options: String
     @Published var showAtStart: Bool
     @Published var graphics: [String: String]  // switch -> value ("" or absent: the game's setting)
@@ -135,6 +136,7 @@ final class LauncherSettings: ObservableObject {
         stats = bool("stats", false)
         skipIntro = bool("skipIntro", false)
         coolerMode = bool("coolerMode", false)
+        vibration = bool("vibration", true)
         options = string("options")
         showAtStart = bool("showAtStart", true)
         graphics = Dictionary(uniqueKeysWithValues: graphicsSettings(game).map { ($0.env, string("graphics.\($0.env)")) })
@@ -152,6 +154,7 @@ final class LauncherSettings: ObservableObject {
         defaults.set(stats, forKey: key("stats"))
         defaults.set(skipIntro, forKey: key("skipIntro"))
         defaults.set(coolerMode, forKey: key("coolerMode"))
+        defaults.set(vibration, forKey: key("vibration"))
         defaults.set(options, forKey: key("options"))
         defaults.set(showAtStart, forKey: key("showAtStart"))
         for (env, value) in graphics { defaults.set(value, forKey: key("graphics.\(env)")) }
@@ -173,6 +176,7 @@ final class LauncherSettings: ObservableObject {
         }
         #else
         set("SCIMITAR_FPS_LIMIT", coolerMode ? "30" : nil)
+        set("SCIMITAR_VIBRATION", vibration ? nil : "0")
         #endif
         // Unset for "Game setting", unless set in the environment (tests).
         for (env, value) in graphics where !value.isEmpty || ProcessInfo.processInfo.environment[env] == nil {
@@ -490,6 +494,7 @@ struct LauncherView: View {
             }
             #if os(iOS)
             Toggle("Cooler mode (30 fps)", isOn: $settings.coolerMode)
+            Toggle("Vibrate this phone", isOn: $settings.vibration)
             #endif
             if settings.game.supports("stats") { Toggle("Show frame rate and memory", isOn: $settings.stats) }
             if settings.game.supports("intro") { Toggle("Skip intro videos", isOn: $settings.skipIntro) }
@@ -572,7 +577,7 @@ struct LauncherView: View {
             ? "Resolution, including the display's native one, is chosen in the game's options. F6 shows or hides the frame rate while playing."
             : "Resolution is chosen in the game's options; the picture keeps its shape. Command-Return switches between full screen and a window while playing, F6 shows or hides the frame rate."
         #else
-        "The game always fills the screen at its native resolution. Cooler mode is less smooth, but uses less battery and keeps the device cooler."
+        "The game always fills the screen at its native resolution. Cooler mode is less smooth, but uses less battery and keeps the device cooler. Vibration plays the game's controller rumble on the phone."
         #endif
     }
 

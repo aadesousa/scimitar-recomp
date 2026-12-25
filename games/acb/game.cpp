@@ -14,6 +14,7 @@ const game::Info game::kInfo = {
     .default_app = "../steam_depot/48193_15/Assassin's Creed Brotherhood.app",
     .saves = "acb/saves",
     .pad_proxy_selected = 0x580,
+    .pad_motors = 0x228,
     .start = acb::install_language_menu,
     .own_saves = "Library/Application Support/Ubisoft/Assassin's Creed Brotherhood",
 };

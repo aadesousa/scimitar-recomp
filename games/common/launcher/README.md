@@ -108,6 +108,7 @@ environment before the game starts:
 | (always, Mac: Metal; OpenGL only when `SCIMITAR_RENDERER` is already set, for tests) | `SCIMITAR_RENDERER=metal` |
 | Show frame rate and memory | `SCIMITAR_STATS=1` |
 | Cooler mode (iOS): 30 frames per second | `SCIMITAR_FPS_LIMIT=30` |
+| Vibrate this phone (iOS, on by default): the game's rumble | off: `SCIMITAR_VIBRATION=0` |
 | Skip intro videos (the Ubisoft logo and the disclaimer; `games/common/intro.cpp`) | `SCIMITAR_SKIP_INTRO=1` |
 | Text and subtitles (those the game has, where it lists them: Brotherhood's `localization.lang`, and Russian where its data has it) | `SCIMITAR_TEXT_LANGUAGE=<code>` |
 | Voices (those installed: `sounddata/Mac/sounds_<code>.pck`) | `SCIMITAR_VOICE_LANGUAGE=<code>` |

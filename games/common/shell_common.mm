@@ -28,6 +28,7 @@
 #include <sys/resource.h>
 
 #include "game.h"
+#include "haptics_ios.h"
 #include "shell_common.h"
 #include "scimitar/image_loader.h"
 #include "scimitar/gamepad.h"
@@ -361,6 +362,16 @@ void switch_input(Context& c, bool pad_used) {
         if (m.read<uint32_t>(proxy + sel + 8 + 0x420 * k) && m.read<uint32_t>(proxy + sel + 12 + 0x420 * k) == 2) pad_slot = k;
     if (!pad_slot) return;
     const uint32_t selected = m.read<uint32_t>(proxy + sel);
+#if TARGET_OS_IPHONE
+    // The pad's motors: the game adds up its rumble there every frame (Pad::Update,
+    // two floats, left and right), but the Mac release sends it nowhere.
+    // It is silent while paused, and with the game's own vibration option off.
+    const uint32_t pad = m.read<uint32_t>(proxy + sel + 8 + 0x420 * pad_slot);
+    const uint32_t field = game::kInfo.pad_motors;
+    const uint32_t motors = field && selected == pad_slot ? m.read<uint32_t>(pad + field) : 0;
+    if (motors) vibrate(m.read<float>(motors), m.read<float>(motors + 4));
+    else vibrate(0, 0);
+#endif
     scimitar::set_gamepad_selected(selected == pad_slot);  // also follows choices made in the options
     uint32_t want = selected;
     if ((pad_used || !started) && selected != pad_slot) keyboard_slot = selected < 5 ? selected : 0, want = pad_slot;

@@ -108,10 +108,10 @@ execute_process(COMMAND xcrun --sdk ${AC2_SWIFT_SDK} --show-sdk-path OUTPUT_VARI
 
 add_executable(${IOS_GAME} MACOSX_BUNDLE ${AC2_LAUNCHER_OBJECT} games/common/main.cpp games/common/overrides.cpp
                games/common/intro.cpp games/common/graphics_menu.cpp ${IOS_GAME_SOURCES}
-               games/common/shell_ios.mm games/common/shell_common.mm)
+               games/common/shell_ios.mm games/common/shell_common.mm games/common/haptics_ios.mm)
 target_include_directories(${IOS_GAME} PRIVATE games/common)
 target_compile_definitions(${IOS_GAME} PRIVATE SCIMITAR_LAUNCHER)
-set_source_files_properties(games/common/shell_ios.mm games/common/shell_common.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(games/common/shell_ios.mm games/common/shell_common.mm games/common/haptics_ios.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
     set(AC2_PLATFORM iPhoneSimulator)
 else()
@@ -187,7 +187,7 @@ configure_file(games/ac2/ios/Info.plist.in ${CMAKE_BINARY_DIR}/Info.plist @ONLY)
 set_target_properties(${IOS_GAME} PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_BINARY_DIR}/Info.plist
                                            OUTPUT_NAME ${IOS_GAME})
 target_link_libraries(${IOS_GAME} PRIVATE scimitar_platform
-    "-framework UIKit" "-framework GameController" "-framework AVFAudio" "-framework SwiftUI"
+    "-framework UIKit" "-framework GameController" "-framework CoreHaptics" "-framework AVFAudio" "-framework SwiftUI"
     "-L${AC2_SWIFT_SDK_PATH}/usr/lib/swift" "-L/usr/lib/swift"
     "LINKER:-force_load,$<TARGET_FILE:${IOS_GAME}_full>"
     "LINKER:-force_load,$<TARGET_FILE:scimitar_platform>")

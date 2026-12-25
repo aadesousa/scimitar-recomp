@@ -18,6 +18,8 @@ struct Info {
     // PadProxyMac: the selected slot's index; slots of 0x420 bytes follow
     // with each slot's Pad* at +8 and its type (2 for pads) at +12.
     uint32_t pad_proxy_selected;
+    // Pad: the pointer to its two motor speeds (floats), for iOS vibration (0: unknown).
+    uint32_t pad_motors = 0;
     // Run once the image is loaded, before its static initializers (may be null).
     void (*start)() = nullptr;
     // The file the port runs, relative to the game's location (app_env,
