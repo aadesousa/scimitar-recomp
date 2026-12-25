@@ -1,17 +1,10 @@
 # Builds an unsigned acb.ipa for arm64 iOS from the pre-translated C++ (release "gen", asset gen.tar.zst).
 # Manual start only, so a push never spends macOS minutes.
-#   check: configure, launcher, platform, shell and one translated file (cheap; fails early)
-#   build: everything else, the link and the package; reuses the check's compile cache
+# The compile cache is saved after every run, failed ones included, so a rerun only compiles what is missing.
 name: iOS IPA
 
 on:
   workflow_dispatch:
-    inputs:
-      stage:
-        description: "check = quick test only; full = quick test, then the IPA"
-        type: choice
-        options: [full, check]
-        default: full
 
 permissions:
   contents: read
@@ -35,68 +28,7 @@ env:
     -DSCIMITAR_IOS_GAME=acb
 
 jobs:
-  check:
-    runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - name: Tools
-        run: |
-          brew install ccache
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-          df -h /
-      - name: Translated code
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download gen --repo "$GITHUB_REPOSITORY" --pattern gen.tar.zst --dir "$RUNNER_TEMP"
-          zstd -dc "$RUNNER_TEMP/gen.tar.zst" | tar -xf -
-          test "$(ls gen/acb_*.cpp | wc -l)" -eq 64
-      - name: Restore compile cache
-        uses: actions/cache/restore@v6
-        with:
-          path: /Users/runner/ccache
-          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}-check
-          restore-keys: ccache-
-      - name: FFmpeg cache
-        id: ffmpeg
-        uses: actions/cache/restore@v6
-        with:
-          path: /Users/runner/Library/Developer/scimitar/ffmpeg-iphoneos
-          key: ffmpeg-iphoneos-${{ hashFiles('tools/build_ffmpeg_ios.sh') }}
-      - name: Build FFmpeg (in-game videos; the game runs without it)
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
-        id: ffmpeg_build
-        continue-on-error: true
-        timeout-minutes: 8
-        run: bash tools/build_ffmpeg_ios.sh iphoneos
-      - name: Save FFmpeg
-        if: steps.ffmpeg_build.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: /Users/runner/Library/Developer/scimitar/ffmpeg-iphoneos
-          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
-      - name: Configure
-        run: $CONFIGURE -DSCIMITAR_GEN_DIR="$GITHUB_WORKSPACE/gen"
-      - name: Compile everything except the translated code, plus one translated file
-        timeout-minutes: 12
-        run: |
-          own=$(ninja -C build-ios -t targets all | sed -n 's/^\(CMakeFiles\/acb\.dir\/.*\.o\): .*/\1/p')
-          test -n "$own"
-          # -k 0: report every failure in one run
-          time ninja -C build-ios -k 0 scimitar_platform launcher/Launcher.o $own
-          time ninja -C build-ios "$GITHUB_WORKSPACE/gen/acb_0.cpp^"
-      - name: Save compile cache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: /Users/runner/ccache
-          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}-check
-
   build:
-    needs: check
-    if: inputs.stage == 'full'
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -124,6 +56,17 @@ jobs:
           key: ffmpeg-iphoneos-${{ hashFiles('tools/build_ffmpeg_ios.sh') }}
       - name: Configure
         run: $CONFIGURE -DSCIMITAR_GEN_DIR="$GITHUB_WORKSPACE/gen"
+      # First, to fail early. Run straight from ninja's command list: as targets they would wait for all the translated code.
+      - name: Compile the port's own code
+        timeout-minutes: 10
+        run: |
+          time ninja -C build-ios scimitar_platform launcher/Launcher.o
+          cd build-ios
+          own=$(ninja -t targets all | sed -n 's/^\(CMakeFiles\/acb\.dir\/.*\.o\): .*/\1/p')
+          test -n "$own"
+          for o in $own; do mkdir -p "$(dirname "$o")"; ninja -t commands -s "$o"; done > own.txt
+          wc -l own.txt
+          tr '\n' '\0' < own.txt | xargs -0 -P 3 -n 1 bash -c
       - name: Compile
         timeout-minutes: 90
         run: |
