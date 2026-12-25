@@ -541,10 +541,31 @@ void Backend::submit(bool final_of_frame, id<CAMetalDrawable> drawable) {
     commit(final_of_frame, drawable);
 }
 
+// SCIMITAR_FPS_LIMIT=N: at most N frames per second (less heat and battery use); 0: no limit.
+static double fps_limit() {
+    static const double limit = std::getenv("SCIMITAR_FPS_LIMIT") ? std::atof(std::getenv("SCIMITAR_FPS_LIMIT")) : 0;
+    return limit > 0 ? limit : 0;
+}
+
+// Waits, after a frame, until the next one may start.
+static void limit_frame_rate() {
+    if (!fps_limit()) return;
+    using Clock = std::chrono::steady_clock;
+    static const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1 / fps_limit()));
+    static Clock::time_point next = Clock::now();
+    next += period;
+    const auto now = Clock::now();
+    if (next <= now) next = now;  // a slow frame is not made up for
+    else std::this_thread::sleep_until(next);
+}
+
 // Commits the command buffer (no pass open) and starts the next one.
 void Backend::commit(bool final_of_frame, id<CAMetalDrawable> drawable) {
     draws_since_commit_ = 0;
-    if (drawable) [cb_ presentDrawable:drawable];
+    // With a limit, each frame also stays on screen for its whole share of the
+    // display's refreshes, so they are even (a little less, to not miss one).
+    if (drawable && fps_limit()) [cb_ presentDrawable:drawable afterMinimumDuration:0.9 / fps_limit()];
+    else if (drawable) [cb_ presentDrawable:drawable];
     const uint64_t seg = seg_;
     std::atomic<uint64_t>* done = &completed_seg_;
     std::atomic<double>* gpu = &gpu_ms;
@@ -2147,6 +2168,7 @@ void Backend::present() {
         if (dumping_) dump_end_frame();
         begin_frame();
     }
+    limit_frame_rate();
 }
 
 }  // namespace scimitar::metal
