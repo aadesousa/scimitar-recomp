@@ -42,6 +42,10 @@ and on the iPhone), loading the author's saves into the
 Animus room, keyboard and mouse, an Xbox controller and a DualSense with their
 names and layout in the options and their buttons in the HUD, a GameSir USB-C pad
 on the iPhone; on GL and on Metal. The iOS build: [../ac2/ios/README.md](../ac2/ios/README.md).
+Test console (test builds only, `games/common/test_console.cpp`, in neither
+CMakeLists.txt nor ios.cmake): `SCIMITAR_CONSOLE=PORT` steps the real game frame by
+frame over 127.0.0.1, with held controls, pictures, memory and calls into the game,
+and prints the native stack of a crash.
 Open: occasional stutter at camera cuts in cutscenes (`SCIMITAR_HITCH_MS` logs
 slow frames), the multiplayer menu entry (should report that the
 multiplayer executable could not start), the developer options.

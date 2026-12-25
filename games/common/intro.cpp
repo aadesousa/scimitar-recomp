@@ -28,6 +28,11 @@ void ov__ZN8scimitar19StartupVideoManager5StartEv(scimitar::Context& c) {
     }();
     if (skip) {
         game::log("skipping the intro videos (SCIMITAR_SKIP_INTRO)\n");
+        // All of them played (+0x20 the next one, +0x3a their number), as after
+        // the last: HandleVideoEvent, which hears of every video that ends,
+        // otherwise starts "the next" after the story recap of a new game, on
+        // a player that was never set (a crash).
+        if (acb) c.mem->write<uint32_t>(self + 0x20, c.mem->read<uint16_t>(self + 0x3a) & 0x3fff);
         scimitar::call_guest(c, fn("__ZN8scimitar19StartupVideoManager19OnVideoSequenceDoneEv"), {self});
         return scimitar::shim_return(c, 0);
     }

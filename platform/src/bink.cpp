@@ -11,6 +11,7 @@
 // Built without FFmpeg (SCIMITAR_HAVE_FFMPEG unset), BinkOpen fails as for a
 // missing file and the game goes on without its videos.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -63,6 +64,8 @@ struct AudioOut {
     std::vector<std::deque<float>> tracks;
     std::vector<float> volumes;
     bool paused = false;
+    uint64_t played = 0;  // samples per channel with sound in them, and the loudest, for the log
+    float peak = 0;
 
     static OSStatus render(void* self, AudioUnitRenderActionFlags*, const AudioTimeStamp*, UInt32, UInt32 frames,
                            AudioBufferList* out) {
@@ -78,6 +81,7 @@ struct AudioOut {
                         v += a->tracks[t].front() * a->volumes[t];
                         a->tracks[t].pop_front();
                     }
+            if (v != 0) a->played += k & 1, a->peak = std::max(a->peak, std::fabs(v));
             dst[k] = mute ? 0.0f : std::clamp(v, -1.0f, 1.0f);
         }
         return noErr;
@@ -112,6 +116,7 @@ struct AudioOut {
             AudioUnitUninitialize(unit);
             AudioComponentInstanceDispose(unit);
         }
+        if (g_verbose) std::fprintf(stderr, "Bink: %llu samples of sound played, peak %.3f\n", (unsigned long long)played, peak);
     }
 };
 

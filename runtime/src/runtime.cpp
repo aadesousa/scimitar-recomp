@@ -1,3 +1,4 @@
+#include "scimitar/clock.h"
 #include "scimitar/runtime.h"
 
 #if defined(__APPLE__)
@@ -160,7 +161,25 @@ namespace {
 FatalHook g_fatal_hook = nullptr;
 }
 
+namespace {
+std::atomic<uint64_t> g_clock_skew{0}, g_clock_stopped_at{0};
+uint64_t host_clock();
+}
+
+void set_clock_stopped(bool stopped) {
+    const uint64_t now = host_clock(), at = g_clock_stopped_at;
+    if (stopped && !at) g_clock_stopped_at = now;
+    if (!stopped && at) g_clock_skew += now - at, g_clock_stopped_at = 0;
+}
+bool clock_stopped() { return g_clock_stopped_at.load(std::memory_order_relaxed) != 0; }
+
 uint64_t rdtsc() {
+    const uint64_t at = g_clock_stopped_at.load(std::memory_order_relaxed);
+    return (at ? at : host_clock()) - g_clock_skew.load(std::memory_order_relaxed);
+}
+
+namespace {
+uint64_t host_clock() {
 #if defined(__APPLE__)
     static mach_timebase_info_data_t tb = [] {
         mach_timebase_info_data_t t;
@@ -174,6 +193,7 @@ uint64_t rdtsc() {
     return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
 #endif
 }
+}  // namespace
 
 void cpuid(Context& c) {
     // A Core 2 class CPU: the game needs no more than SSE3 (it uses fisttp

@@ -30,6 +30,7 @@
 
 #include "scimitar/guest_heap.h"
 #include "scimitar/imports.h"
+#include "scimitar/clock.h"
 #include "scimitar/runtime.h"
 
 namespace scimitar::imports {
@@ -102,6 +103,10 @@ struct AudioThread {
 
 OSStatus render(void* ref, AudioUnitRenderActionFlags* flags, const AudioTimeStamp* ts, UInt32 bus,
                 UInt32 frames, AudioBufferList* io) {
+    if (clock_stopped()) {
+        for (UInt32 k = 0; io && k < io->mNumberBuffers; k++) std::memset(io->mBuffers[k].mData, 0, io->mBuffers[k].mDataByteSize);
+        return noErr;
+    }
     Callback* cb = static_cast<Callback*>(ref);
     thread_local AudioThread t;
     GuestMemory& m = *cb->mem;

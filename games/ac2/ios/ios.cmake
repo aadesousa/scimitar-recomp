@@ -58,7 +58,7 @@ target_link_libraries(scimitar_platform PUBLIC scimitar_runtime scimitar_arb_msl
 
 # The Bink videos (platform/src/bink.cpp) through FFmpeg's bink decoders, built
 # for iOS by tools/build_ffmpeg_ios.sh (static libraries, outside the repo).
-# Without them the game skips its videos.
+# Without them the game would silently skip its videos, so the build stops.
 if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
     set(AC2_FFMPEG_SDK iphonesimulator)
 else()
@@ -73,9 +73,9 @@ if(EXISTS "${SCIMITAR_FFMPEG_IOS}/lib/libavcodec.a")
         target_link_libraries(scimitar_platform PUBLIC "${SCIMITAR_FFMPEG_IOS}/lib/lib${lib}.a")
     endforeach()
     message(STATUS "Bink videos: FFmpeg in ${SCIMITAR_FFMPEG_IOS}")
-else()
-    message(STATUS "Bink videos: no FFmpeg in ${SCIMITAR_FFMPEG_IOS} (tools/build_ffmpeg_ios.sh "
-                   "${AC2_FFMPEG_SDK}); the game skips its videos")
+elseif(NOT SCIMITAR_NO_VIDEOS)
+    message(FATAL_ERROR "Bink videos: no FFmpeg in ${SCIMITAR_FFMPEG_IOS}. Run tools/build_ffmpeg_ios.sh "
+                        "${AC2_FFMPEG_SDK}, or pass -DSCIMITAR_NO_VIDEOS=ON for a game that skips its videos")
 endif()
 
 add_library(${IOS_GAME}_full STATIC ${IOS_GEN_SOURCES})

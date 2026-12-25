@@ -30,6 +30,7 @@
 #include "game.h"
 #include "haptics_ios.h"
 #include "shell_common.h"
+#include "test_console.h"
 #include "scimitar/image_loader.h"
 #include "scimitar/gamepad.h"
 #include "scimitar/guest_heap.h"
@@ -43,6 +44,8 @@ void hid_keyboard_event(uint32_t usage, bool down);  // platform/src/iokit.cpp
 }
 
 namespace shell {
+
+TestConsole* g_test_console = nullptr;
 
 std::atomic<uint64_t> g_frames{0};
 std::atomic<bool> g_keys_used{false};
@@ -332,6 +335,8 @@ bool poll_gamepad() {
     for (size_t i = 0; i < held.size();)
         if (held[i].frame <= now) held.erase(held.begin() + i);
         else apply_control(p, held[i++].control);
+    if (g_test_console)
+        for (const std::string& k : g_test_console->held) apply_control(p, k);
     scimitar::hid_gamepad_state(p);
     const auto far = [](float v) { return std::fabs(v) > 0.5f; };
     return p.buttons || far(p.left_x) || far(p.left_y) || far(p.right_x) || far(p.right_y) || far(p.left_trigger) ||
@@ -494,6 +499,7 @@ void hide_ui_cursor(bool (*hidden)()) {
 }
 
 void pump_input(Context& c) {
+    if (g_test_console) g_test_console->tick(c, g_frames.load());
     press_scripted_keys(c);
     switch_input(c, poll_gamepad());
 }
@@ -599,6 +605,23 @@ void count_frame(const std::function<bool(int*, int*, std::vector<uint8_t>*)>& r
     // 1800th (or SCIMITAR_SCREENSHOT_EVERY) are saved there (frame_N.ppm).
     static const uint64_t every = std::getenv("SCIMITAR_SCREENSHOT_EVERY") ? std::strtoull(std::getenv("SCIMITAR_SCREENSHOT_EVERY"), nullptr, 0) : 1800;
     static const uint64_t shots_from = std::getenv("SCIMITAR_SCREENSHOT_FROM") ? std::strtoull(std::getenv("SCIMITAR_SCREENSHOT_FROM"), nullptr, 0) : 0;
+    std::string wanted;  // the test console's
+    if (g_test_console) {
+        std::lock_guard<std::mutex> l(g_test_console->lock);
+        wanted = g_test_console->shot;
+    }
+    if (!wanted.empty()) {
+        int w = g_mode.have_w, h = g_mode.have_h;
+        std::vector<uint8_t> px((size_t)w * h * 3);
+        read_pixels(&w, &h, &px);
+        if (FILE* f = std::fopen(wanted.c_str(), "wb")) {
+            std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+            for (int y = h - 1; y >= 0; y--) std::fwrite(px.data() + (size_t)y * w * 3, 1, (size_t)w * 3, f);
+            std::fclose(f);
+        }
+        std::lock_guard<std::mutex> l(g_test_console->lock);
+        g_test_console->shot.clear();
+    }
     if (shots && frames >= shots_from &&
         ((!shots_from && (frames == 60 || frames == 300 || frames == 900)) || (every && frames % every == 0))) {
         int w = g_mode.have_w, h = g_mode.have_h;
