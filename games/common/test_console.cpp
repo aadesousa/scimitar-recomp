@@ -4,7 +4,7 @@
 // command per line, a reply line each:
 //   step N [control...]     run N frames with the pad's controls held (SCIMITAR_PAD's names)
 //   shot FILE               the next presented frame, as a PPM; with the next step
-//   call FN [arg...]        call a guest function (symbol or 0xaddress): eax and st0
+//   call FN [arg...]        call a guest function (symbol or 0xaddress) as the next frame begins: eax
 //   read ADDR N             N bytes, in hex
 //   write ADDR HEX          bytes
 //   alloc N               zeroed guest memory
@@ -16,10 +16,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
+#include <vector>
 
 #include "game.h"
 #include "scimitar/guest_heap.h"
@@ -104,6 +106,32 @@ uint32_t value(const std::string& s) {
     return (uint32_t)std::strtoll(s.c_str(), nullptr, 0);
 }
 
+// A call into the game, made by the engine's thread as its frame begins
+// (EngineLoop::BeginEngineFrame), where the engine runs its own queued commands
+// and no worker updates the world: from the main thread it would race them.
+struct Call {
+    uint32_t fn = 0, eax = 0;
+    std::vector<uint32_t> args;
+    std::atomic<int> state{0};  // 1 asked, 2 made
+} g_call;
+GuestFn g_begin_frame;
+
+void begin_frame(Context& c) {
+    if (g_call.state == 1) {
+        const Context saved = c;
+        const uint32_t n = (uint32_t)g_call.args.size();
+        c.esp = (c.esp - 4 * n - 64) & ~15u;
+        for (uint32_t k = 0; k < n; k++) c.mem->write<uint32_t>(c.esp + 4 * k, g_call.args[k]);
+        c.esp -= 4;
+        c.mem->write<uint32_t>(c.esp, 0xfffffff0);
+        find_function(g_call.fn)->fn(c);
+        g_call.eax = c.eax;
+        c = saved;
+        g_call.state = 2;
+    }
+    g_begin_frame(c);
+}
+
 // One command; true once it lets the game run.
 bool command(Context& c, TestConsole& t, const std::string& line, uint64_t frame) {
     std::istringstream in(line);
@@ -124,20 +152,11 @@ bool command(Context& c, TestConsole& t, const std::string& line, uint64_t frame
     } else if (op == "call" && !a.empty()) {
         const uint32_t fn = value(a[0]);
         if (!find_function(fn)) return reply("error: not a function"), false;
-        // cdecl arguments, pushed here (call_guest takes a fixed list).
-        const uint32_t esp = c.esp;
-        const Context saved = c;
-        const uint32_t n = (uint32_t)a.size() - 1;
-        c.esp = (c.esp - 4 * n - 64) & ~15u;
-        for (uint32_t k = 0; k < n; k++) c.mem->write<uint32_t>(c.esp + 4 * k, value(a[k + 1]));
-        c.esp -= 4;
-        c.mem->write<uint32_t>(c.esp, 0xfffffff0);
-        find_function(fn)->fn(c);
-        const uint32_t eax = c.eax;
-        c = saved;
-        c.esp = esp;
-        std::snprintf(b, sizeof b, "0x%08x", eax);
-        reply(b);
+        g_call.fn = fn;
+        g_call.args.clear();
+        for (size_t k = 1; k < a.size(); k++) g_call.args.push_back(value(a[k]));
+        g_call.state = 1;
+        return true;  // the game runs until the engine thread has made it
     } else if (op == "read" && a.size() == 2) {
         const uint32_t p = value(a[0]), n = value(a[1]);
         bool there = false;  // else reading it would end the game
@@ -198,7 +217,18 @@ void tick(Context& c, uint64_t frame) {
             game::log("console: port %d: %s\n", port, std::strerror(errno));
             std::_Exit(1);
         }
+        auto* entry = const_cast<FuncEntry*>(find_function(guest_symbol("__ZN8scimitar10EngineLoop16BeginEngineFrameEv")));
+        g_begin_frame = entry->fn;
+        entry->fn = begin_frame;
         game::log("console: waiting on port %d\n", port);
+    }
+    if (g_call.state == 1) return;
+    if (g_call.state == 2) {
+        char b[16];
+        std::snprintf(b, sizeof b, "0x%08x", g_call.eax);
+        g_call.state = 0;
+        g_running = false;
+        reply(b);
     }
     if (g_running) {
         {
