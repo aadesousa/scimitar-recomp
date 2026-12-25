@@ -56,7 +56,8 @@ multiplayer executable could not start), the developer options.
 - **Settings and saves.** The game keeps both itself, as files:
   `~/Library/Application Support/Ubisoft/Assassin's Creed Brotherhood/`
   (`ACBrotherhood.ini`, `SAVES/ACBROTHERHOODSAVEGAMEn.SAV`, `SAVES/OPTIONS`);
-  saves do not go through Orbit.
+  saves do not go through Orbit. On iOS `SAVES` is a link to `Documents/Saves`,
+  which iTunes and the Files app show.
 - **Orbit.** The C++ client (`mg::orbitclient`) is not linked in but comes from
   `Contents/Frameworks/libubiorbitapi_r2_loader.dylib`, so its 21 methods are
   imports; `platform/src/orbit.cpp` implements them over the same 22 functions

@@ -28,6 +28,10 @@ struct Info {
     // The launcher's settings the port supports, separated by spaces
     // (Launcher.swift, LauncherGame.supports); null: all of them.
     const char* launcher_settings = nullptr;
+    // A game that keeps its saves itself, as files: the folder that holds its
+    // SAVES, relative to the home folder (null: saves go through Orbit). On iOS
+    // SAVES becomes a link to Documents/Saves (visible_saves.h).
+    const char* own_saves = nullptr;
 };
 
 // The game this executable is built for (games/<id>/game.cpp).

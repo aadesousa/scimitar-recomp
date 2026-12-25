@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "game.h"
+#include "visible_saves.h"
 #include "scimitar/arb_store.h"
 #include "scimitar/guest_heap.h"
 #include "scimitar/image_loader.h"
@@ -117,6 +118,11 @@ int game::game_main(int argc, char** argv) {
     if (!std::getenv("SCIMITAR_SAVE_DIR") && std::getenv("HOME"))
         orbit::set_save_directory(std::string(std::getenv("HOME")) +
                                   "/Library/Application Support/scimitar-recomp/" + kInfo.saves);
+
+#if TARGET_OS_IPHONE
+    if (kInfo.own_saves && !game::link_visible_saves(std::getenv("HOME"), kInfo.own_saves))
+        game::log("could not move the saves to Documents/Saves\n");
+#endif
 
     GuestMemory mem;
     LoadedImage image = load_image(mem, binary);
