@@ -1,4 +1,4 @@
-# Builds an unsigned acb.ipa for arm64 iOS from the pre-translated C++ (release "gen", asset gen.tar.zst).
+# Builds an unsigned acb.ipa for arm64 iOS from the pre-translated C++ (release "gen-v5", asset gen.tar.zst).
 # Manual start only, so a push never spends macOS minutes.
 # The compile cache is saved after every run, failed ones included, so a rerun only compiles what is missing.
 name: iOS IPA
@@ -39,7 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download gen --repo "$GITHUB_REPOSITORY" --pattern gen.tar.zst --dir "$RUNNER_TEMP"
+          gh release download gen-v5 --repo "$GITHUB_REPOSITORY" --pattern gen.tar.zst --dir "$RUNNER_TEMP"
           zstd -dc "$RUNNER_TEMP/gen.tar.zst" | tar -xf -
           rm "$RUNNER_TEMP/gen.tar.zst"
           test "$(ls gen/acb_*.cpp | wc -l)" -eq 64

@@ -12,6 +12,12 @@ import AppKit
 import UIKit
 #endif
 
+#if os(iOS)
+// Buzzes the phone and says how it went (haptics_ios.mm).
+@_silgen_name("scimitar_test_vibration")
+func scimitarTestVibration() -> UnsafePointer<CChar>
+#endif
+
 // What the launcher knows about the game (game::Info, games/common/game.h).
 struct LauncherGame {
     let id: String
@@ -353,6 +359,8 @@ struct LauncherView: View {
     #if os(macOS)
     // The tab shown first (SCIMITAR_LAUNCHER_TAB: general, graphics, language, advanced; for screenshots).
     @State private var tab = ProcessInfo.processInfo.environment["SCIMITAR_LAUNCHER_TAB"] ?? "general"
+    #else
+    @State private var vibrationResult = ""
     #endif
 
     var body: some View {
@@ -495,6 +503,8 @@ struct LauncherView: View {
             #if os(iOS)
             Toggle("Cooler mode (30 fps)", isOn: $settings.coolerMode)
             Toggle("Vibrate this phone", isOn: $settings.vibration)
+            Button("Test vibration") { vibrationResult = String(cString: scimitarTestVibration()) }
+            if !vibrationResult.isEmpty { Text(vibrationResult).font(.caption).foregroundStyle(.secondary) }
             #endif
             if settings.game.supports("stats") { Toggle("Show frame rate and memory", isOn: $settings.stats) }
             if settings.game.supports("intro") { Toggle("Skip intro videos", isOn: $settings.skipIntro) }

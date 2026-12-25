@@ -53,6 +53,12 @@ multiplayer executable could not start), the developer options.
   zeros in the file), which the loader applies. A few more instructions and jump
   table forms (unoptimized PIC code in curl and Quazal, Havok tables kept in a
   callee-saved register) are in `recomp/`.
+- **Vibration.** The Mac release computes it and plays none: a few places set
+  the pad's motors, the rest is motion effects in the sound banks, for a Wwise
+  device it lacks. `motion.cpp` supplies the device and the generator; on the
+  iPhone both play on the phone (`../common/haptics_ios.mm`). To check on the Mac:
+  `SCIMITAR_TRACE_RUMBLE=1` logs each rumble, `SCIMITAR_TEST_RUMBLE=FRAME` asks
+  the game for one, `SCIMITAR_TEST_RUMBLE_OFF=1` is a save with the option off.
 - **Settings and saves.** The game keeps both itself, as files:
   `~/Library/Application Support/Ubisoft/Assassin's Creed Brotherhood/`
   (`ACBrotherhood.ini`, `SAVES/ACBROTHERHOODSAVEGAMEn.SAV`, `SAVES/OPTIONS`);

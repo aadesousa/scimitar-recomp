@@ -6,6 +6,10 @@
 #pragma once
 #include <cstdint>
 
+namespace scimitar {
+struct Context;
+}
+
 namespace game {
 
 struct Info {
@@ -20,6 +24,10 @@ struct Info {
     uint32_t pad_proxy_selected;
     // Pad: the pointer to its two motor speeds (floats), for iOS vibration (0: unknown).
     uint32_t pad_motors = 0;
+    // More rumble than the pad's motors get, for the same: the two speeds (0 to
+    // 1) wanted since the last call, once per frame on the main thread; false
+    // while nothing may rumble, the pad neither (may be null).
+    bool (*rumble)(scimitar::Context& c, float* strong, float* light) = nullptr;
     // Run once the image is loaded, before its static initializers (may be null).
     void (*start)() = nullptr;
     // The file the port runs, relative to the game's location (app_env,

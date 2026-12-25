@@ -338,6 +338,41 @@ bool poll_gamepad() {
            far(p.right_trigger);
 }
 
+// The game's rumble, once per frame: on the phone (vibrate, haptics_ios.mm);
+// on the Mac only as a trace (SCIMITAR_TRACE_RUMBLE=1). `pad`: the selected
+// Pad, or 0. Its motors: the game adds up its rumble there every frame
+// (Pad::Update, two floats, left and right), but the Mac release sends it
+// nowhere. info.rumble adds the sound engine's. Both are silent while paused.
+void play_rumble(Context& c, uint32_t pad) {
+    static const bool trace = std::getenv("SCIMITAR_TRACE_RUMBLE") != nullptr;
+    if (!TARGET_OS_IPHONE && !trace) return;
+    const scimitar::GuestMemory& m = *c.mem;
+    // SCIMITAR_TEST_RUMBLE=frame: the game's own Pad::Rumble (vtable +0x11c),
+    // both motors at 0.75 for half a second.
+    static const char* test = std::getenv("SCIMITAR_TEST_RUMBLE");
+    if (pad && test && g_frames.load() >= std::strtoull(test, nullptr, 10)) {
+        test = nullptr;
+        game::log("frame %llu: test rumble\n", (unsigned long long)g_frames.load());
+        scimitar::call_virtual(c, pad, 0x11c / 4, {2, 0x3f400000, 0x3f000000});
+    }
+    const uint32_t motors = pad && game::kInfo.pad_motors ? m.read<uint32_t>(pad + game::kInfo.pad_motors) : 0;
+    float game_strong = motors ? m.read<float>(motors) : 0, game_light = motors ? m.read<float>(motors + 4) : 0;
+    float strong = 0, light = 0;
+    if (game::kInfo.rumble && !game::kInfo.rumble(c, &strong, &light)) game_strong = game_light = strong = light = 0;
+    static bool game_was = false, sound_was = false, game_first = true, sound_first = true;
+    const bool game_is = game_strong > 0 || game_light > 0, sound_is = strong > 0.01f || light > 0.01f;
+    if (game_is && !game_was && (trace || game_first))
+        game_first = false, game::log("vibration: frame %llu, from the game (%.2f, %.2f)\n",
+                                      (unsigned long long)g_frames.load(), game_strong, game_light);
+    if (sound_is && !sound_was && (trace || sound_first))
+        sound_first = false, game::log("vibration: frame %llu, from the sound engine (%.2f, %.2f)\n",
+                                       (unsigned long long)g_frames.load(), strong, light);
+    game_was = game_is, sound_was = sound_is;
+#if TARGET_OS_IPHONE
+    vibrate(std::max(game_strong, sound_is ? strong : 0), std::max(game_light, sound_is ? light : 0));
+#endif
+}
+
 // The game reads only its selected input (PadProxyMac: keyboard and mouse
 // profiles in slots 0-4, pads in 5-7, each slot 0x420 bytes; at the game's
 // pad_proxy_selected (AC2 +0x54c) the selected index, then per slot +8 the Pad,
@@ -360,18 +395,9 @@ void switch_input(Context& c, bool pad_used) {
     uint32_t pad_slot = 0;
     for (uint32_t k = 5; k < 8 && !pad_slot; k++)
         if (m.read<uint32_t>(proxy + sel + 8 + 0x420 * k) && m.read<uint32_t>(proxy + sel + 12 + 0x420 * k) == 2) pad_slot = k;
-    if (!pad_slot) return;
+    if (!pad_slot) return play_rumble(c, 0);
     const uint32_t selected = m.read<uint32_t>(proxy + sel);
-#if TARGET_OS_IPHONE
-    // The pad's motors: the game adds up its rumble there every frame (Pad::Update,
-    // two floats, left and right), but the Mac release sends it nowhere.
-    // It is silent while paused, and with the game's own vibration option off.
-    const uint32_t pad = m.read<uint32_t>(proxy + sel + 8 + 0x420 * pad_slot);
-    const uint32_t field = game::kInfo.pad_motors;
-    const uint32_t motors = field && selected == pad_slot ? m.read<uint32_t>(pad + field) : 0;
-    if (motors) vibrate(m.read<float>(motors), m.read<float>(motors + 4));
-    else vibrate(0, 0);
-#endif
+    play_rumble(c, selected == pad_slot ? m.read<uint32_t>(proxy + sel + 8 + 0x420 * pad_slot) : 0);
     scimitar::set_gamepad_selected(selected == pad_slot);  // also follows choices made in the options
     uint32_t want = selected;
     if ((pad_used || !started) && selected != pad_slot) keyboard_slot = selected < 5 ? selected : 0, want = pad_slot;

@@ -96,9 +96,12 @@ void play(Haptics& h, float strong, float light) {
     NSError* error = nil;
     if (!h.playing && ![h.player startAtTime:CHHapticTimeImmediate error:&error])
         return failed(h, "the haptic did not start", error);
+    static bool logged = false;
+    if (!logged) game::log("vibration: the phone's haptics started\n"), logged = true;
     h.playing = true;
     // The left motor is heavy and dull, the right one light and sharp.
-    const float intensity = std::max(strong, 0.7f * light);
+    // The phone's motor is far smaller than a pad's: the weak half is lifted, or it is not felt.
+    const float intensity = std::pow(std::max(strong, 0.7f * light), 0.6f);
     const float sharpness = 0.5f * light / (strong + light) - 0.25f;  // added to the event's 0.5
     NSArray* parameters = @[
         [[CHHapticDynamicParameter alloc] initWithParameterID:CHHapticDynamicParameterIDHapticIntensityControl
@@ -146,10 +149,28 @@ void vibrate(float strong, float light) {
     const bool active = strong > 0 || light > 0;
     // A running haptic is sent again now and then, in case the engine was dropped.
     if (strong == last_strong && light == last_light && !(active && (stalled || now - sent >= 500))) return;
-    static bool first = true;
-    if (first && active) game::log("vibration: first rumble (%.2f, %.2f)\n", strong, light), first = false;
     last_strong = strong, last_light = light, sent = now;
     dispatch_async(haptics().queue, ^{ play(haptics(), strong, light); });
 }
 
 }  // namespace shell
+
+// The launcher's "Test vibration" (Launcher.swift): a strong and then a light
+// buzz, half a second each, whatever the switch says. Returns what to tell the player.
+extern "C" const char* scimitar_test_vibration(void) {
+    using namespace shell;
+    if (!CHHapticEngine.capabilitiesForHardware.supportsHaptics) return "This device cannot vibrate.";
+    Haptics& h = haptics();
+    __block bool ok = false;
+    dispatch_sync(h.queue, ^{
+        h.retry_at = 0;
+        g_last_call = now_ms() + 1000;  // holds the watchdog off
+        play(h, 1, 0);
+        ok = h.playing;
+    });
+    game::log("vibration: test %s\n", ok ? "played" : "failed");
+    if (!ok) return "The phone refused to vibrate. The reason is in the log file in this app's folder.";
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), h.queue, ^{ play(haptics(), 0, 0.8f); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1000 * NSEC_PER_MSEC), h.queue, ^{ stop(haptics()); });
+    return "Playing now. If you felt nothing, turn on Settings > Accessibility > Touch > Vibration.";
+}

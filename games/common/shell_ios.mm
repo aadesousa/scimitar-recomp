@@ -46,7 +46,10 @@
 #include <string>
 #include <vector>
 
+#include <fcntl.h>
 #include <pthread.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "game.h"
 #include "graphics_menu.h"
@@ -472,8 +475,28 @@ static void watch_mouse(GCMouse* m) {
 }
 @end
 
+// The log (stderr and stdout) in Documents, where the Files app shows it next
+// to the game: <id>.log, and the run before in <id>.old.log. Started from
+// Xcode or simctl, whose console is a terminal or a pipe, it stays there.
+static void open_log() {
+    struct stat st;
+    if (std::getenv("SCIMITAR_LOG_TO_CONSOLE") || (fstat(STDERR_FILENO, &st) == 0 && (S_ISFIFO(st.st_mode) || isatty(STDERR_FILENO))))
+        return;
+    const std::string base = std::string(std::getenv("HOME")) + "/Documents/" + game::kInfo.id;
+    std::rename((base + ".log").c_str(), (base + ".old.log").c_str());
+    const int fd = open((base + ".log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
+    if (fd < 0) return;
+    dup2(fd, STDERR_FILENO);
+    dup2(fd, STDOUT_FILENO);
+    close(fd);
+    NSDictionary* info = NSBundle.mainBundle.infoDictionary;
+    game::log("version %s, iOS %s\n", [info[@"CFBundleShortVersionString"] description].UTF8String ?: "?",
+              UIDevice.currentDevice.systemVersion.UTF8String);
+}
+
 int main(int argc, char** argv) {
     g_argc = argc, g_argv = argv;
+    open_log();
     @autoreleasepool {
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(ScimitarAppDelegate.class));
     }
