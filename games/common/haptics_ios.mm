@@ -4,6 +4,8 @@
 // sharpness follow the two. Everything happens on a queue of its own, so that
 // starting the engine never holds up a frame.
 #import <CoreHaptics/CoreHaptics.h>
+#import <Foundation/Foundation.h>
+#include <dispatch/dispatch.h>
 
 #include <algorithm>
 #include <atomic>
