@@ -17,7 +17,7 @@ if(IOS_GAME STREQUAL "ac2")
     set(IOS_ICON_DEFAULT "${CMAKE_SOURCE_DIR}/../steam_depot/33362_5/Assassin's Creed 2.app/Contents/Resources/AC2.icns")
 elseif(IOS_GAME STREQUAL "acb")
     set(IOS_GAME_SOURCES games/acb/game.cpp games/acb/view.cpp games/acb/hud.cpp games/common/hud.cpp
-        games/acb/language.cpp games/acb/native_math.cpp games/acb/native_gfx.cpp
+        games/acb/language.cpp games/acb/saves.cpp games/acb/native_math.cpp games/acb/native_gfx.cpp
         games/common/native_constants.cpp)
     set(IOS_ICON_DEFAULT "${CMAKE_SOURCE_DIR}/../steam_depot/48193_15/Assassin's Creed Brotherhood.app/Contents/Resources/ACB.icns")
 else()

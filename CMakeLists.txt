@@ -500,6 +500,7 @@ if(SCIMITAR_FULL_IMAGE AND APPLE)
                       __ZN8scimitar17LocalizationUtils27ValidateAndSetSoundLanguageENS_8LanguageE
                       __ZN8scimitar17LocalizationUtils22ReadSupportedLanguagesEv
                       __ZN8scimitar16PadManagerNative18GetSelectedPadTypeEv
+                      __ZN8scimitar8SaveGame21IsSaveGameValidForDLCEv
                       __ZN8scimitar18CullPlaneAABBoxResERKN4Gear7Vector4IfEES4_S4_
                       __ZN4Gear8Matrix44IfEmLERKS1_ __ZNK4Gear11Quaternion4IfE8ToMatrixERNS_8Matrix44IfEE
                       __ZN8scimitar15IsConstantEqualIN4Gear7Vector4IfEEEEbRKT_S6_
@@ -507,7 +508,7 @@ if(SCIMITAR_FULL_IMAGE AND APPLE)
                       __ZN8scimitar23update_shader_constantsIN4Gear7Vector4IfEEXadL_ZNS_9SetPSCEnvEjPKS3_jEEEEvjPT_PKS6_j
                       __ZN8scimitar6IColor16ConvertFromFloatERKN4Gear7Vector4IfEE
             SOURCES games/acb/game.cpp games/acb/view.cpp games/acb/hud.cpp games/common/hud.cpp
-                    games/acb/language.cpp games/acb/native_math.cpp games/acb/native_gfx.cpp
+                    games/acb/language.cpp games/acb/saves.cpp games/acb/native_math.cpp games/acb/native_gfx.cpp
                     games/common/native_constants.cpp)
     endif()
 endif()
