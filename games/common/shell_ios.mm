@@ -458,8 +458,8 @@ static void watch_mouse(GCMouse* m) {
 @end
 @implementation ScimitarAppDelegate
 - (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary*)options {
-    // Game audio plays with the silent switch off, alone.
-    [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategorySoloAmbient error:nil];
+    // Game audio plays alone, and also with the silent switch on (which would mute the speaker but not Bluetooth).
+    [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback error:nil];
     [AVAudioSession.sharedInstance setActive:YES error:nil];
     return YES;
 }
