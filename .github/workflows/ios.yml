@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-ipa
+  group: ios-ipa-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -58,13 +58,13 @@ jobs:
         run: $CONFIGURE -DSCIMITAR_GEN_DIR="$GITHUB_WORKSPACE/gen"
       # First, to fail early. Run straight from ninja's command list: as targets they would wait for all the translated code.
       - name: Compile the port's own code
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: |
-          time ninja -C build-ios scimitar_platform launcher/Launcher.o
+          time ninja -C build-ios scimitar_platform
           cd build-ios
           own=$(ninja -t targets all | sed -n 's/^\(CMakeFiles\/acb\.dir\/.*\.o\): .*/\1/p')
           test -n "$own"
-          for o in $own; do mkdir -p "$(dirname "$o")"; ninja -t commands -s "$o"; done > own.txt
+          for o in $own launcher/Launcher.o; do mkdir -p "$(dirname "$o")"; ninja -t commands -s "$o"; done > own.txt
           wc -l own.txt
           tr '\n' '\0' < own.txt | xargs -0 -P 3 -n 1 bash -c
       - name: Compile
