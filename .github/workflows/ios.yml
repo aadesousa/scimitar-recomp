@@ -1,0 +1,165 @@
+# Builds an unsigned acb.ipa for arm64 iOS from the pre-translated C++ (release "gen", asset gen.tar.zst).
+# Manual start only, so a push never spends macOS minutes.
+#   check: configure, launcher, platform, shell and one translated file (cheap; fails early)
+#   build: everything else, the link and the package; reuses the check's compile cache
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "check = quick test only; full = quick test, then the IPA"
+        type: choice
+        options: [full, check]
+        default: full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
+
+env:
+  CCACHE_DIR: /Users/runner/ccache
+  CCACHE_MAXSIZE: 4G
+  CCACHE_COMPILERCHECK: content
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  CONFIGURE: >-
+    cmake -S . -B build-ios -G Ninja
+    -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64
+    -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+    -DSCIMITAR_IOS_GAME=acb
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools
+        run: |
+          brew install ccache
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          df -h /
+      - name: Translated code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download gen --repo "$GITHUB_REPOSITORY" --pattern gen.tar.zst --dir "$RUNNER_TEMP"
+          zstd -dc "$RUNNER_TEMP/gen.tar.zst" | tar -xf -
+          test "$(ls gen/acb_*.cpp | wc -l)" -eq 64
+      - name: Restore compile cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /Users/runner/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}-check
+          restore-keys: ccache-
+      - name: FFmpeg cache
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: /Users/runner/Library/Developer/scimitar/ffmpeg-iphoneos
+          key: ffmpeg-iphoneos-${{ hashFiles('tools/build_ffmpeg_ios.sh') }}
+      - name: Build FFmpeg (in-game videos; the game runs without it)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        id: ffmpeg_build
+        continue-on-error: true
+        timeout-minutes: 8
+        run: bash tools/build_ffmpeg_ios.sh iphoneos
+      - name: Save FFmpeg
+        if: steps.ffmpeg_build.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: /Users/runner/Library/Developer/scimitar/ffmpeg-iphoneos
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+      - name: Configure
+        run: $CONFIGURE -DSCIMITAR_GEN_DIR="$GITHUB_WORKSPACE/gen"
+      - name: Compile everything except the translated code, plus one translated file
+        timeout-minutes: 12
+        run: |
+          own=$(ninja -C build-ios -t targets all | sed -n 's/^\(CMakeFiles\/acb\.dir\/.*\.o\): .*/\1/p')
+          test -n "$own"
+          # -k 0: report every failure in one run
+          time ninja -C build-ios -k 0 scimitar_platform launcher/Launcher.o $own
+          time ninja -C build-ios "$GITHUB_WORKSPACE/gen/acb_0.cpp^"
+      - name: Save compile cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: /Users/runner/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}-check
+
+  build:
+    needs: check
+    if: inputs.stage == 'full'
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools
+        run: brew install ccache
+      - name: Translated code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download gen --repo "$GITHUB_REPOSITORY" --pattern gen.tar.zst --dir "$RUNNER_TEMP"
+          zstd -dc "$RUNNER_TEMP/gen.tar.zst" | tar -xf -
+          rm "$RUNNER_TEMP/gen.tar.zst"
+          test "$(ls gen/acb_*.cpp | wc -l)" -eq 64
+      - name: Restore compile cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /Users/runner/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}-build
+          restore-keys: ccache-
+      - name: Restore FFmpeg
+        uses: actions/cache/restore@v6
+        with:
+          path: /Users/runner/Library/Developer/scimitar/ffmpeg-iphoneos
+          key: ffmpeg-iphoneos-${{ hashFiles('tools/build_ffmpeg_ios.sh') }}
+      - name: Configure
+        run: $CONFIGURE -DSCIMITAR_GEN_DIR="$GITHUB_WORKSPACE/gen"
+      - name: Compile
+        timeout-minutes: 90
+        run: |
+          # The runner has 7 GB. Parts 49-63 hold the biggest functions (up to about 3.6 GB each), so they go two at a time.
+          light=(); for i in $(seq 0 48); do light+=("$GITHUB_WORKSPACE/gen/acb_$i.cpp^"); done
+          time ninja -C build-ios -k 0 -j3 scimitar_platform "${light[@]}" || true
+          time ninja -C build-ios -k 0 -j2 scimitar_platform acb_full
+          ccache -s
+      # Saved before the link and also after a failure or timeout, so a retry only compiles what is missing.
+      - name: Save compile cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: /Users/runner/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}-build
+      - name: Link
+        timeout-minutes: 15
+        run: |
+          df -h /
+          time ninja -C build-ios acb
+      - name: Package without a signature
+        run: |
+          app=build-ios/acb.app
+          codesign --remove-signature "$app"
+          rm -rf "$app/_CodeSignature" "$app/embedded.mobileprovision"
+          file "$app/acb"
+          xcrun vtool -show-build "$app/acb"
+          plutil -lint "$app/Info.plist"
+          mkdir -p out/Payload
+          ditto "$app" out/Payload/acb.app
+          (cd out && zip -qry -9 acb-unsigned.ipa Payload)
+          ls -lh out/acb-unsigned.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: acb-unsigned-ipa
+          path: out/acb-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
