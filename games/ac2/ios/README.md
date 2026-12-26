@@ -51,8 +51,8 @@ What differs from the Mac:
   file protocol, the bink demuxer, the bink and binkaudio decoders, swscale and
   swresample (about 3.7 MB), installed to
   `~/Library/Developer/scimitar/ffmpeg-<sdk>`, outside the repo, where
-  `ios.cmake` finds them (`SCIMITAR_FFMPEG_IOS`). Without them the game skips
-  its videos. FFmpeg is LGPL: an app given to others would have to let them
+  `ios.cmake` finds them (`SCIMITAR_FFMPEG_IOS`). Without them the configure
+  stops; `-DSCIMITAR_NO_VIDEOS=ON` builds a game that skips its videos. FFmpeg is LGPL: an app given to others would have to let them
   relink it against another FFmpeg.
 - **Shaders.** The launcher precompiles only the pipelines recorded in earlier
   play (`SCIMITAR_PRECOMPILE=full` compiles all the archives' programs, which takes

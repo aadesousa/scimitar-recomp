@@ -1,5 +1,14 @@
 # scimitar-recomp
 
+> **This is a fork** of [T01iK/scimitar-recomp](https://github.com/T01iK/scimitar-recomp) with additions for
+> *Assassin's Creed Brotherhood* on the iPhone: the controller's vibration played on the phone (Core Haptics, with
+> a switch), a 30 fps "Cooler" mode, sound with the silent switch on, saves kept in `Documents/Saves` where the
+> Files app and iTunes show them, saves from the Windows release loading, and the game's videos in the iPhone
+> build. Details are in [games/acb/README.md](games/acb/README.md). Tried on an iPhone with a Backbone One
+> controller, where it ran well; most of the story has not been played on the phone. Source only: no app and no game
+> files are distributed here. You build it yourself on a Mac from your own copy of the game, and you need a game
+> controller to play.
+
 Static recompilation of Ubisoft's 32-bit Intel games on the Scimitar (Anvil) engine
 to native arm64 for macOS on Apple silicon, and for iPhone and iPad. Each game's
 executable is translated, function by function, into C++, compiled together with
@@ -269,7 +278,8 @@ folder. You need a provisioning profile for the app's bundle ID
 UDID (`xcrun devicectl list devices`); how to get a profile is in
 [games/ac2/ios/README.md](games/ac2/ios/README.md).
 
-FFmpeg for the videos, once (optional: without it the games skip their videos):
+FFmpeg for the videos, once (needed: the iOS configure stops without it; pass
+`-DSCIMITAR_NO_VIDEOS=ON` to build a game that skips its videos):
 
 ```bash
 tools/build_ffmpeg_ios.sh iphoneos
