@@ -1,13 +1,214 @@
 # scimitar-recomp
 
-> **This is a fork** of [T01iK/scimitar-recomp](https://github.com/T01iK/scimitar-recomp) with additions for
-> *Assassin's Creed Brotherhood* on the iPhone: the controller's vibration played on the phone (Core Haptics, with
-> a switch), a 30 fps "Cooler" mode, sound with the silent switch on, saves kept in `Documents/Saves` where the
-> Files app and iTunes show them, saves from the Windows release loading, and the game's videos in the iPhone
-> build. Details are in [games/acb/README.md](games/acb/README.md). Tried on an iPhone with a Backbone One
-> controller, where it ran well; most of the story has not been played on the phone. Source only: no app and no game
-> files are distributed here. You build it yourself on a Mac from your own copy of the game, and you need a game
-> controller to play.
+> **This is a fork** of [T01iK/scimitar-recomp](https://github.com/T01iK/scimitar-recomp). The recompiler, the
+> Mac ports and the iPhone and iPad builds are that project's work. This fork adds a few things for playing
+> *Assassin's Creed Brotherhood* on an iPhone. The first part of this page is about the fork. The upstream
+> project's own README follows it, [further down](#the-upstream-project).
+
+## This fork: Assassin's Creed Brotherhood on iPhone
+
+Source code that builds an iPhone app which runs your own Mac copy of *Assassin's Creed Brotherhood* with a
+game controller.
+
+- **Unofficial.** Not made, endorsed or supported by Ubisoft. *Assassin's Creed* is Ubisoft's trademark.
+- **No game files and no game code are in this repository.** The build translates the game executable from
+  your own copy, on your own Mac. The translated code stays in your build folder.
+- **No app is distributed.** There is no IPA to download. You build it yourself.
+- **The app you build is made from the game's code. Do not share it.**
+
+### What the fork adds
+
+| Addition | Where |
+|---|---|
+| The game's controller rumble plays as vibration on the phone. The launcher has a **Vibrate this phone** switch (on by default) and a **Test vibration** button | `games/acb/motion.cpp`, `games/common/haptics_ios.mm` |
+| **Cooler mode (30 fps)** in the launcher: less smooth, less heat and battery use | `SCIMITAR_FPS_LIMIT=30` |
+| Sound plays with the phone's silent switch on | `games/common/shell_ios.mm` |
+| Saves are kept in `Saves` in the app's folder, where the Files app and Finder or iTunes show them | `games/common/visible_saves.h` |
+| Saves from the Windows release load | `games/acb/saves.cpp` |
+| The iPhone build plays the game's videos. The build stops if FFmpeg for iOS is missing, instead of silently making a game without videos | `games/ac2/ios/ios.cmake` |
+| A log file in the app's folder: `acb.log`, and `acb.old.log` from the run before | `games/common/shell_ios.mm` |
+
+Everything else is upstream's. More detail: [games/acb/README.md](games/acb/README.md),
+[games/ac2/ios/README.md](games/ac2/ios/README.md), [games/common/launcher/README.md](games/common/launcher/README.md).
+
+### What you need
+
+| | |
+|---|---|
+| The game | *Assassin's Creed Brotherhood*, **the Mac version from Steam** (Steam depot 48193). The Windows version does not work: the port is built from the Mac executable |
+| A Mac | With Apple silicon, Xcode and [Homebrew](https://brew.sh). Upstream tested with Xcode 27.1. The builds tried on our phone were compiled with Xcode 26 |
+| An iPhone | iOS 17 or later. About 11 GB free for the whole game, or about 7 GB for the smaller copy described in step 9 |
+| A game controller | **Required. There are no touch controls for play.** Touch only works the launcher and the game's menus |
+| A way to install the app | A sideloading program such as [SideStore](https://sidestore.io) or [AltStore](https://altstore.io) for the unsigned IPA made below. Or your own Apple developer signing, see [iPhone and iPad](#iphone-and-ipad) further down |
+| Disk space on the Mac | The game (about 10 GB) and a few GB for the build. The translated code of one game is about 1-2 GB of C++ |
+
+### Build and install, step by step
+
+Read this first:
+
+- Steps 2 to 5 are the upstream project's documented way. **We have not run steps 3 and 4 ourselves.** Our test
+  builds got their translated code from the same translator, with the same options, run on a Linux machine, and
+  gave it to the iPhone build with `-DSCIMITAR_GEN_DIR=<folder>`.
+- Steps 6 and 7 are how our test builds were configured and packed. The packing commands are not a script in
+  this repository.
+- Compiling the translated game takes a long time and a lot of memory. The largest of its 64 files needed up
+  to about 3.6 GB each while compiling. If the Mac runs out of memory, use a lower `-j`.
+
+1. **Get the game.** Install *Assassin's Creed Brotherhood* with the Mac Steam client. Steam's copy is exactly
+   the build the port uses. You need the whole `Assassin's Creed Brotherhood.app`.
+   Our copy came from the Steam console on a Windows PC instead, which wrote it to
+   `steamapps\content\app_48190\depot_48193`. For that app and depot the console command is
+   `download_depot 48190 48193`; we did not keep a record of the exact line we typed.
+
+2. **Get the tools and the source**, on the Mac:
+
+   ```bash
+   brew install cmake zydis
+   git clone https://github.com/aadesousa/scimitar-recomp
+   cd scimitar-recomp
+   ```
+
+3. **Translate the game** by building the Mac port. This also makes `build/ACB.app`, the game for the Mac.
+   Upstream gives 10 to 20 minutes on an M1 Pro.
+
+   ```bash
+   cmake -S . -B build -DSCIMITAR_FULL_IMAGE=ON -DSCIMITAR_GAMES=acb \
+         -DACB_APP="/path/to/Assassin's Creed Brotherhood.app"
+   cmake --build build --target acb -j 10
+   ```
+
+4. **Check the result:** `build/gen/full` must now hold `acb_0.cpp` to `acb_63.cpp`.
+
+5. **Build FFmpeg for iOS**, once. The game's videos need it. It downloads FFmpeg's source and installs the
+   libraries outside the repository, in `~/Library/Developer/scimitar/ffmpeg-iphoneos`.
+
+   ```bash
+   tools/build_ffmpeg_ios.sh iphoneos
+   ```
+
+6. **Build the iPhone app.** With no signing options the app gets an ad hoc signature, which the next step
+   removes.
+
+   ```bash
+   cmake -S . -B build-ios-acb -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+         -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DCMAKE_BUILD_TYPE=Release \
+         -DSCIMITAR_IOS_GAME=acb \
+         -DACB_ICON_SOURCE="/path/to/Assassin's Creed Brotherhood.app/Contents/Resources/ACB.icns"
+   cmake --build build-ios-acb --target acb -j 10
+   ```
+
+   Without `-DACB_ICON_SOURCE` the app has no icon. The result is `build-ios-acb/acb.app`.
+
+7. **Pack it as an unsigned IPA:**
+
+   ```bash
+   codesign --remove-signature build-ios-acb/acb.app
+   rm -rf build-ios-acb/acb.app/_CodeSignature build-ios-acb/acb.app/embedded.mobileprovision
+   mkdir -p out/Payload
+   ditto build-ios-acb/acb.app out/Payload/acb.app
+   (cd out && zip -qry -9 acb-unsigned.ipa Payload)
+   ```
+
+8. **Install it.** Give `out/acb-unsigned.ipa` to your sideloading program, which signs it with your Apple ID.
+   Our test builds were installed with SideStore. Open the app, called **ACB**, once and close it, so that its
+   folder appears. With a free Apple ID an app stops opening after 7 days until it is refreshed.
+
+9. **Copy the game to the phone.** See the next section.
+
+10. **Play.** Connect the controller and open ACB. The launcher must say **Found** under *Game*. Choose your
+    settings by touch and tap **Play**. The phone's screen can lock while you play with a controller: set
+    *Settings > Display & Brightness > Auto-Lock* to *Never* if it does.
+
+If you have Apple developer signing and want to install straight from the Mac with `devicectl`, use upstream's
+commands under [iPhone and iPad](#iphone-and-ipad) instead of steps 6 to 9.
+
+### Where the game files go on the phone
+
+The whole folder `Assassin's Creed Brotherhood.app`, with that exact name, goes into the app's own folder:
+
+| What | Place, as the Files app shows it |
+|---|---|
+| The game | *On My iPhone > ACB >* `Assassin's Creed Brotherhood.app` |
+| The game's executable, which the launcher looks for | `Assassin's Creed Brotherhood.app/Contents/MacOS/scimitar_sf` |
+| Saves | *On My iPhone > ACB >* `Saves` |
+| Logs | *On My iPhone > ACB >* `acb.log` and `acb.old.log` |
+
+Ways to copy it:
+
+- **Finder (Mac) or Apple Devices / iTunes (Windows):** connect the phone by cable, open the phone, then
+  *Files*, and drag the folder onto **ACB**. Keep the cable in and the phone awake until it finishes.
+- **`devicectl` on the Mac:** the `xcrun devicectl device copy to` command under
+  [iPhone and iPad](#iphone-and-ipad). Not tried by us.
+
+**A smaller copy.** The copy used for our phone tests left out the multiplayer parts and the voice languages
+that were not wanted: the folder `multi`, the files `acbmp_sf` and `multiintro.bik`, and every
+`sounds_<language>.pck` except the chosen language's (`sounds_eng.pck` for English). `sounds_sfx.pck` must
+stay. That made 10.7 GB into 6.8 GB.
+
+**Saves from Windows.** Put the save files in `Saves`. The game names its saves `ACBROTHERHOODSAVEGAMEn.SAV`.
+A Windows save loads without the Copernicus Conspiracy content, which the Mac release does not have.
+Copying a Windows save in this way has not been confirmed on a phone.
+
+Deleting the app from the phone deletes the game files and the saves with it. Copy `Saves` off the phone first.
+
+### Controls
+
+- The game's own controller layout, as on a Mac or PC with an Xbox-style controller. The controller's Menu
+  button is Start and its Options (View, Share) button is Back.
+- **Button prompts** in the launcher chooses Xbox or PlayStation pictures in the HUD and menus.
+- Touch: a finger moves and clicks the cursor in the game's menus. It does nothing in play.
+- A tap in the top left corner shows the statistics overlay (frame rate, memory).
+- A hardware keyboard, and a mouse on iPad, work according to upstream. We have not tried them.
+
+### What was tested, and what was not
+
+| | |
+|---|---|
+| **Tested on a real iPhone by us** | One phone: an iPhone with the A19 Pro chip, iOS 27, a Backbone One controller, a test build of this code installed with SideStore. The report was: it ran well |
+| **Not tested on the phone** | Most of the story. We also have no separate report for each addition (vibration, Cooler mode, sound in silent mode, Windows saves, the videos), so count each of them as not confirmed on a phone |
+| **Tested by upstream** | The story from the start to the arrival in Rome on an iPhone 17, with an Xbox controller, a DualSense and a GameSir USB-C pad. See [Game status and compatibility](#game-status-and-compatibility) |
+| **Not tested by us** | Steps 3 and 4 above, signing with your own developer account, `devicectl`, iPads, other iPhones, other controllers, *Assassin's Creed II* with this fork's changes, the Mac ports with this fork's changes |
+
+### Known problems
+
+- **D-pad in menus.** On the one controller we tried, the d-pad only registered "up" in menus. The same
+  happened in an official iOS game with that controller, so the cause is the controller or iOS, not this port.
+  The left stick works in menus.
+- The first minutes can stutter while shaders compile.
+- With **Skip intro videos** on, music can stay silent after a skipped video until a level loads.
+- Occasional stutter at camera cuts in cutscenes (upstream's note).
+- The launcher's **Found** only checks that `scimitar_sf` is there. It does not prove the copy is complete.
+- Multiplayer is not supported. Its servers are gone.
+- Uplay rewards and other online features do not work. The game starts and saves offline.
+
+### Reporting a problem
+
+Problems with the additions listed above: open an issue on this fork,
+<https://github.com/aadesousa/scimitar-recomp/issues>. Say your iPhone model, iOS version and controller, what
+you were doing, and attach `acb.log` from the app's folder. Please do not send this fork's problems to the
+upstream project. **Never post game files or translated game code, and do not ask for them.**
+
+### Licence and credits
+
+GNU General Public License, version 2 or later ([LICENSE](LICENSE)), as upstream. The games are not covered.
+
+- [T01iK/scimitar-recomp](https://github.com/T01iK/scimitar-recomp) and its author: the recompiler, the runtime,
+  the Metal renderer, the Mac ports and the iPhone and iPad builds. This fork is a small addition to that work.
+- [FFmpeg](https://ffmpeg.org) (LGPL) decodes the game's Bink videos. An app given to others would have to let
+  them relink it against another FFmpeg.
+- [Zydis](https://github.com/zyantific/zydis), the x86 decoder the translator is built on.
+- Ubisoft made *Assassin's Creed Brotherhood*.
+
+The fork's additions were written with Claude Code, like upstream's code.
+
+---
+
+## The upstream project
+
+From here on this is the README of [T01iK/scimitar-recomp](https://github.com/T01iK/scimitar-recomp). It is
+unchanged except for one correction in the iPhone and iPad section: the iOS build now stops without FFmpeg
+unless `-DSCIMITAR_NO_VIDEOS=ON` is given. "The author" below means upstream's author. The hardware and the
+tests it describes are upstream's, not ours.
 
 Static recompilation of Ubisoft's 32-bit Intel games on the Scimitar (Anvil) engine
 to native arm64 for macOS on Apple silicon, and for iPhone and iPad. Each game's

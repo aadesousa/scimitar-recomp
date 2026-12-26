@@ -34,7 +34,7 @@ compile time in it).
 
 ## Where it stands
 
-Checked by scripted runs and by the author: the Ubisoft logo video, the
+Checked by scripted runs and by the upstream project's author: the Ubisoft logo video, the
 disclaimer, the title, the main menu, the Uplay dialog (dismissed offline),
 Story Mode, name entry, the "Previously on" recap, the story
 from the start to the arrival in Rome (Monteriggioni and the siege; on the Mac
@@ -42,6 +42,10 @@ and on the iPhone), loading the author's saves into the
 Animus room, keyboard and mouse, an Xbox controller and a DualSense with their
 names and layout in the options and their buttons in the HUD, a GameSir USB-C pad
 on the iPhone; on GL and on Metal. The iOS build: [../ac2/ios/README.md](../ac2/ios/README.md).
+This fork's iPhone additions (vibration, saves in `Documents/Saves`, Windows saves) were tried on one
+iPhone (A19 Pro, iOS 27, Backbone One controller), where the game ran well; most of the story was not
+played there, and the additions were not reported on one by one. How to build and install it is in the
+[top README](../../README.md).
 Test console (test builds only, `games/common/test_console.cpp`, in neither
 CMakeLists.txt nor ios.cmake): `SCIMITAR_CONSOLE=PORT` steps the real game frame by
 frame over 127.0.0.1, with held controls, pictures, memory and calls into the game,

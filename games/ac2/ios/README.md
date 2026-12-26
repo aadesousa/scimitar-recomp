@@ -7,7 +7,7 @@ place of the AppKit one. What the two shells share (game pads, scripted input,
 mouse state, frame bookkeeping, the F6 statistics) is in
 `games/common/shell_common.mm`.
 
-Tested on an iPhone 17 and an iPad Air 11-inch (M3): AC2 with its videos, and
+Tested by the upstream project on an iPhone 17 and an iPad Air 11-inch (M3): AC2 with its videos, and
 Brotherhood up to the arrival in Rome on the iPhone 17; with an Xbox controller, a
 DualSense and a GameSir USB-C pad. The launcher shows at every start, in one
 scrolling form that turns with the device, and its Graphics choices hold while
@@ -166,3 +166,27 @@ xcrun devicectl device copy to --device <udid> --domain-type appDataContainer \
 
 The game (about 10 GB) goes into Documents as `Assassin's Creed Brotherhood.app`;
 `ACB_APP` overrides the place.
+
+## This fork's additions
+
+This fork (see the top README) adds the following to the iOS build. They were made for Brotherhood; the
+shell's parts are compiled into AC2's iOS build too, where they are untested.
+
+- **Vibration.** The game's rumble plays on the phone through Core Haptics
+  (`games/common/haptics_ios.mm`; Brotherhood's generator is `games/acb/motion.cpp`). The launcher has
+  "Vibrate this phone" (on by default; off: `SCIMITAR_VIBRATION=0`) and "Test vibration".
+- **Cooler mode.** "Cooler mode (30 fps)" in the launcher sets `SCIMITAR_FPS_LIMIT=30`.
+- **Sound in silent mode.** The audio session's category is playback (`games/common/shell_ios.mm`).
+- **Saves.** Brotherhood's `SAVES` folder is a link to `Documents/Saves`, which the Files app and Finder or
+  iTunes show (`games/common/visible_saves.h`). Saves found in the old place are copied over, and the old
+  folder is kept as `SAVES.old`.
+- **Log.** Standard output and error go to `Documents/<id>.log` (`acb.log`), the run before to
+  `<id>.old.log`. Started from Xcode or `simctl`, or with `SCIMITAR_LOG_TO_CONSOLE` set, they stay on the
+  console.
+- **Videos.** The configure stops when FFmpeg for iOS is missing, unless `-DSCIMITAR_NO_VIDEOS=ON`.
+- **An unsigned build.** Configured without `AC2_SIGN_IDENTITY`, `AC2_TEAM_ID` and `AC2_PROFILE`, the app
+  gets an ad hoc signature. The top README shows how to remove it and pack the app as an unsigned IPA for a
+  sideloading program.
+
+Tried on one iPhone (A19 Pro, iOS 27) with a Backbone One controller, Brotherhood only: it ran well. Most
+of the story was not played there, and the additions were not reported on one by one.
